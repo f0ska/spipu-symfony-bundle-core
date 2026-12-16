@@ -15,7 +15,7 @@ interface EntityInterface
 }
 ```
 
-Required by the UiBundle managers (`FormManager`, `ShowManager`, grids).
+Required by the UiBundle managers (`FormManager`, `ShowManager`, grids) and by [EntityDirectUpdater](./services.md#entitydirectupdater).
 
 ## TimestampableInterface / TimestampableTrait
 

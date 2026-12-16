@@ -504,6 +504,53 @@ class MyService
 
 ---
 
+## EntityDirectUpdater
+
+Saves some fields of an existing entity with a direct SQL `UPDATE`, without using the unit of work. Useful to save an error status after a failed `flush()`: Doctrine closes the entity manager, but its connection is still usable.
+
+**Service:** `Spipu\CoreBundle\Service\EntityDirectUpdater`
+
+```php
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Exception\EntityManagerClosed;
+use Spipu\CoreBundle\Service\EntityDirectUpdater;
+
+class MyService
+{
+    public function __construct(
+        private EntityManagerInterface $entityManager,
+        private EntityDirectUpdater $entityDirectUpdater
+    ) {}
+
+    public function saveStatus(MyEntity $entity): void
+    {
+        try {
+            $this->entityManager->flush();
+        } catch (EntityManagerClosed) {
+            $this->entityDirectUpdater->update($entity, ['status']);
+        }
+    }
+}
+```
+
+**`EntityDirectUpdater`:**
+
+| Method | Description |
+|--------|-------------|
+| `update(EntityInterface $entity, array $fields): void` | Update the given fields (entity property names, not column names) of the entity row |
+
+**Notes:**
+- Only for emergency saves: lifecycle callbacks and Doctrine events are not triggered.
+- If the entity implements [`TimestampableInterface`](./entities.md#timestampableinterface--timestampabletrait), `updatedAt` is automatically refreshed and saved: do not add it to the fields.
+- Associations are not supported, only mapped fields.
+- The default entity manager is used.
+- The entity must implement [`Spipu\CoreBundle\Entity\EntityInterface`](./entities.md#entityinterface) and already exist in database, with a single identifier.
+- If a transaction is still open, the update belongs to it: roll it back before the call if it will never be committed.
+
+**Exception:** `Spipu\CoreBundle\Exception\EntityDirectUpdaterException` — thrown if the entity has no identifier, if a field is unknown, or if no field is given.
+
+---
+
 ## Assets / AssetInterface
 
 Publishes static assets from bundles (or external URLs/ZIPs) into the application's `public/bundles/` directory.
