@@ -42,6 +42,7 @@ services:
     Spipu\CoreBundle\Service\EntityDirectUpdater:
         arguments:
             - '@doctrine.orm.entity_manager'
+            - '@Spipu\CoreBundle\Service\ConnectionQuoterFactoryInterface'
 
     Spipu\CoreBundle\Service\Filesystem:
         arguments: []

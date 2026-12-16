@@ -26,10 +26,14 @@ use Throwable;
 class EntityDirectUpdater
 {
     private EntityManagerInterface $entityManager;
+    private ConnectionQuoterFactoryInterface $quoterFactory;
 
-    public function __construct(EntityManagerInterface $entityManager)
-    {
+    public function __construct(
+        EntityManagerInterface $entityManager,
+        ConnectionQuoterFactoryInterface $quoterFactory
+    ) {
         $this->entityManager = $entityManager;
+        $this->quoterFactory = $quoterFactory;
     }
 
     /**
@@ -53,25 +57,31 @@ class EntityDirectUpdater
             $fields[] = 'updatedAt';
         }
 
+        $connection = $this->entityManager->getConnection();
+        $quoter = $this->quoterFactory->create($connection);
+
         $metadata = $this->entityManager->getClassMetadata($entity::class);
         $identifier = $metadata->getSingleIdentifierFieldName();
+        $identifierColumn = $quoter->quoteSingleIdentifier($metadata->getColumnName($identifier));
 
         $values = [];
-        $types = [$metadata->getColumnName($identifier) => $metadata->getTypeOfField($identifier)];
+        $types = [$identifierColumn => $metadata->getTypeOfField($identifier)];
         foreach ($fields as $field) {
             if (!$metadata->hasField($field)) {
                 throw new EntityDirectUpdaterException(sprintf('Unknown field [%s]', $field));
             }
 
-            $column = $metadata->getColumnName($field);
+            $column = $quoter->quoteSingleIdentifier($metadata->getColumnName($field));
             $values[$column] = $metadata->getFieldValue($entity, $field);
             $types[$column] = $metadata->getTypeOfField($field);
         }
 
-        $this->entityManager->getConnection()->update(
-            $metadata->getTableName(),
+        $tableName = implode('.', array_filter([$metadata->getSchemaName(), $metadata->getTableName()]));
+
+        $connection->update(
+            $quoter->quoteIdentifier($tableName),
             $values,
-            [$metadata->getColumnName($identifier) => $entity->getId()],
+            [$identifierColumn => $entity->getId()],
             $types
         );
     }
@@ -107,7 +117,7 @@ class EntityDirectUpdater
         $connection = $this->entityManager->getConnection();
 
         try {
-            while ($connection->isTransactionActive()) {
+            for ($level = $connection->getTransactionNestingLevel(); $level > 0; $level--) {
                 $connection->rollBack();
             }
         } catch (Throwable) {

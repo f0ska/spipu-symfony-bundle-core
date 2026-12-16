@@ -6,18 +6,21 @@ namespace Spipu\CoreBundle\Tests\Unit\Service;
 
 use DateTimeInterface;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Exception\EntityManagerClosed;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\Persistence\Mapping\RuntimeReflectionService;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Spipu\CoreBundle\Entity\EntityInterface;
 use Spipu\CoreBundle\Entity\TimestampableInterface;
 use Spipu\CoreBundle\Entity\TimestampableTrait;
 use Spipu\CoreBundle\Exception\EntityDirectUpdaterException;
+use Spipu\CoreBundle\Service\ConnectionQuoterFactory;
 use Spipu\CoreBundle\Service\EntityDirectUpdater;
 use Throwable;
 
@@ -25,6 +28,21 @@ use Throwable;
 #[CoversClass(EntityDirectUpdater::class)]
 class EntityDirectUpdaterTest extends TestCase
 {
+    private function getService(EntityManagerInterface $entityManager): EntityDirectUpdater
+    {
+        return new EntityDirectUpdater($entityManager, new ConnectionQuoterFactory());
+    }
+
+    private function getQuotingConnection(): Connection&MockObject
+    {
+        $connection = $this->createMock(Connection::class);
+        $connection
+            ->method('quoteSingleIdentifier')
+            ->willReturnCallback(fn (string $identifier): string => '`' . $identifier . '`');
+
+        return $connection;
+    }
+
     private function getEntityManager(
         Connection $connection,
         string $className = EntityDirectUpdaterEntity::class
@@ -50,19 +68,19 @@ class EntityDirectUpdaterTest extends TestCase
 
     public function testUpdateOnlyTheAskedFields(): void
     {
-        $connection = $this->createMock(Connection::class);
+        $connection = $this->getQuotingConnection();
         $connection
             ->expects($this->once())
             ->method('update')
             ->with(
-                'my_table',
-                ['last_message' => 'The message'],
-                ['entity_id' => 42],
-                ['entity_id' => 'integer', 'last_message' => 'string']
+                '`my_table`',
+                ['`last_message`' => 'The message'],
+                ['`entity_id`' => 42],
+                ['`entity_id`' => 'integer', '`last_message`' => 'string']
             )
             ->willReturn(1);
 
-        (new EntityDirectUpdater($this->getEntityManager($connection)))->update(
+        $this->getService($this->getEntityManager($connection))->update(
             new EntityDirectUpdaterEntity(42),
             ['lastMessage']
         );
@@ -73,22 +91,47 @@ class EntityDirectUpdaterTest extends TestCase
         $entity = new EntityDirectUpdaterTimestampableEntity(42);
         $this->assertNull($entity->getUpdatedAt());
 
-        $connection = $this->createMock(Connection::class);
+        $connection = $this->getQuotingConnection();
         $connection
             ->expects($this->once())
             ->method('update')
             ->willReturnCallback(
                 function (string $table, array $data, array $criteria, array $types) use ($entity): int {
-                    $this->assertSame(['last_message', 'updated_at'], array_keys($data));
-                    $this->assertInstanceOf(DateTimeInterface::class, $data['updated_at']);
-                    $this->assertSame($entity->getUpdatedAt(), $data['updated_at']);
-                    $this->assertSame('datetime', $types['updated_at']);
+                    $this->assertSame(['`last_message`', '`updated_at`'], array_keys($data));
+                    $this->assertInstanceOf(DateTimeInterface::class, $data['`updated_at`']);
+                    $this->assertSame($entity->getUpdatedAt(), $data['`updated_at`']);
+                    $this->assertSame('datetime', $types['`updated_at`']);
                     return 1;
                 }
             );
 
         $entityManager = $this->getEntityManager($connection, EntityDirectUpdaterTimestampableEntity::class);
-        (new EntityDirectUpdater($entityManager))->update($entity, ['lastMessage']);
+        $this->getService($entityManager)->update($entity, ['lastMessage']);
+    }
+
+    public function testUpdateWithReservedNames(): void
+    {
+        $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
+        $connection->executeStatement('CREATE TABLE "order" ("index" INTEGER PRIMARY KEY, "group" VARCHAR(255))');
+        $connection->executeStatement('INSERT INTO "order" VALUES (41, \'before\'), (42, \'before\')');
+
+        $metadata = new ClassMetadata(EntityDirectUpdaterEntity::class);
+        $metadata->initializeReflection(new RuntimeReflectionService());
+        $metadata->setPrimaryTable(['name' => 'order']);
+        $metadata->mapField(['fieldName' => 'id', 'id' => true, 'type' => 'integer', 'columnName' => 'index']);
+        $metadata->mapField(['fieldName' => 'lastMessage', 'type' => 'string', 'columnName' => 'group']);
+        $metadata->wakeupReflection(new RuntimeReflectionService());
+
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->method('getClassMetadata')->willReturn($metadata);
+        $entityManager->method('getConnection')->willReturn($connection);
+
+        $this->getService($entityManager)->update(new EntityDirectUpdaterEntity(42), ['lastMessage']);
+
+        $this->assertSame(
+            [41 => 'before', 42 => 'The message'],
+            $connection->fetchAllKeyValue('SELECT "index", "group" FROM "order" ORDER BY "index"')
+        );
     }
 
     public function testUpdateWithoutIdentifier(): void
@@ -132,6 +175,7 @@ class EntityDirectUpdaterTest extends TestCase
     {
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
+        $connection->method('getTransactionNestingLevel')->willReturn(1);
         $connection->method('rollBack')->willThrowException(new RuntimeException('The rollback error'));
         $connection->expects($this->once())->method('close');
 
@@ -139,7 +183,7 @@ class EntityDirectUpdaterTest extends TestCase
         $entityManager->method('getConnection')->willReturn($connection);
         $entityManager->expects($this->once())->method('close');
 
-        $this->assertNull((new EntityDirectUpdater($entityManager))->flushOrClose());
+        $this->assertNull($this->getService($entityManager)->flushOrClose());
     }
 
     private function flushOrClose(
@@ -148,24 +192,11 @@ class EntityDirectUpdaterTest extends TestCase
         bool $isFlushed,
         bool $isClosed
     ): ?Throwable {
-        $remaining = $nbTransactions;
-
+        // With "auto_commit: false", a transaction is always active, even after a rollback.
         $connection = $this->createMock(Connection::class);
-        $connection
-            ->method('isTransactionActive')
-            ->willReturnCallback(
-                function () use (&$remaining): bool {
-                    return $remaining > 0;
-                }
-            );
-        $connection
-            ->expects($this->exactly($nbTransactions))
-            ->method('rollBack')
-            ->willReturnCallback(
-                function () use (&$remaining): void {
-                    $remaining--;
-                }
-            );
+        $connection->method('isTransactionActive')->willReturn($nbTransactions > 0);
+        $connection->method('getTransactionNestingLevel')->willReturn($nbTransactions);
+        $connection->expects($this->exactly($nbTransactions))->method('rollBack');
         $connection->expects($this->never())->method('close');
 
         $entityManager = $this->createMock(EntityManagerInterface::class);
@@ -176,7 +207,7 @@ class EntityDirectUpdaterTest extends TestCase
             $flush->willThrowException($flushException);
         }
 
-        return (new EntityDirectUpdater($entityManager))->flushOrClose();
+        return $this->getService($entityManager)->flushOrClose();
     }
 
     private function expectFailure(string $message, ?int $entityId, array $fields): void
@@ -187,7 +218,7 @@ class EntityDirectUpdaterTest extends TestCase
         $this->expectException(EntityDirectUpdaterException::class);
         $this->expectExceptionMessage($message);
 
-        (new EntityDirectUpdater($this->getEntityManager($connection)))->update(
+        $this->getService($this->getEntityManager($connection))->update(
             new EntityDirectUpdaterEntity($entityId),
             $fields
         );

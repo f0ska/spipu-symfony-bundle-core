@@ -15,6 +15,9 @@ namespace Spipu\CoreBundle\Entity;
 
 use DateTimeInterface;
 
+/**
+ * You must use this interface with the corresponding trait TimestampableTrait
+ */
 interface TimestampableInterface
 {
     public function setCreatedAtValue(): void;

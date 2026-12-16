@@ -544,6 +544,7 @@ class MyService
 - Only for emergency saves: lifecycle callbacks and Doctrine events are not triggered.
 - If the entity implements [`TimestampableInterface`](./entities.md#timestampableinterface--timestampabletrait), `updatedAt` is automatically refreshed and saved: do not add it to the fields.
 - Associations are not supported, only mapped fields.
+- The table and column names are quoted with the `ConnectionQuoter`, so reserved words are supported.
 - The default entity manager is used.
 - The entity must implement [`Spipu\CoreBundle\Entity\EntityInterface`](./entities.md#entityinterface) and already exist in database, with a single identifier.
 - If a transaction is still open, the update belongs to it, and is lost if it is never committed. After an error, call `flushOrClose()` first: it rolls back all the open transactions and closes the entity manager, without flushing the pending changes.
