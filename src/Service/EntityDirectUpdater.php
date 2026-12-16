@@ -14,9 +14,11 @@ declare(strict_types=1);
 namespace Spipu\CoreBundle\Service;
 
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Exception\EntityManagerClosed;
 use Spipu\CoreBundle\Entity\EntityInterface;
 use Spipu\CoreBundle\Entity\TimestampableInterface;
 use Spipu\CoreBundle\Exception\EntityDirectUpdaterException;
+use Throwable;
 
 /**
  * A closed entity manager can not flush anymore, but its metadata and its connection are still usable
@@ -72,5 +74,45 @@ class EntityDirectUpdater
             [$metadata->getColumnName($identifier) => $entity->getId()],
             $types
         );
+    }
+
+    /**
+     * To call after an error, before saving its status.
+     * If the pending changes can not be flushed, each next flush would fail too: the entity manager is closed.
+     * If a transaction is still open, it will never be committed: it is rolled back, and the entity manager is closed.
+     */
+    public function flushOrClose(): ?Throwable
+    {
+        if ($this->entityManager->getConnection()->isTransactionActive()) {
+            $this->close();
+
+            return null;
+        }
+
+        try {
+            $this->entityManager->flush();
+        } catch (Throwable $exception) {
+            $this->close();
+            if (!($exception instanceof EntityManagerClosed)) {
+                return $exception;
+            }
+        }
+
+        return null;
+    }
+
+    private function close(): void
+    {
+        $this->entityManager->close();
+        $connection = $this->entityManager->getConnection();
+
+        try {
+            while ($connection->isTransactionActive()) {
+                $connection->rollBack();
+            }
+        } catch (Throwable) {
+            // The connection will be opened again by the next query.
+            $connection->close();
+        }
     }
 }

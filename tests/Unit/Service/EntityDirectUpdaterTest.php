@@ -7,16 +7,19 @@ namespace Spipu\CoreBundle\Tests\Unit\Service;
 use DateTimeInterface;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Exception\EntityManagerClosed;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\Persistence\Mapping\RuntimeReflectionService;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Spipu\CoreBundle\Entity\EntityInterface;
 use Spipu\CoreBundle\Entity\TimestampableInterface;
 use Spipu\CoreBundle\Entity\TimestampableTrait;
 use Spipu\CoreBundle\Exception\EntityDirectUpdaterException;
 use Spipu\CoreBundle\Service\EntityDirectUpdater;
+use Throwable;
 
 #[AllowMockObjectsWithoutExpectations]
 #[CoversClass(EntityDirectUpdater::class)]
@@ -101,6 +104,79 @@ class EntityDirectUpdaterTest extends TestCase
     public function testUpdateWithoutField(): void
     {
         $this->expectFailure('At least one field is required', 42, []);
+    }
+
+    public function testFlushOrCloseWithoutError(): void
+    {
+        $this->assertNull($this->flushOrClose(0, null, true, false));
+    }
+
+    public function testFlushOrCloseWithFlushError(): void
+    {
+        $exception = new RuntimeException('The flush error');
+
+        $this->assertSame($exception, $this->flushOrClose(0, $exception, true, true));
+    }
+
+    public function testFlushOrCloseAlreadyClosed(): void
+    {
+        $this->assertNull($this->flushOrClose(0, EntityManagerClosed::create(), true, true));
+    }
+
+    public function testFlushOrCloseWithOpenTransactions(): void
+    {
+        $this->assertNull($this->flushOrClose(2, null, false, true));
+    }
+
+    public function testFlushOrCloseWithRollBackError(): void
+    {
+        $connection = $this->createMock(Connection::class);
+        $connection->method('isTransactionActive')->willReturn(true);
+        $connection->method('rollBack')->willThrowException(new RuntimeException('The rollback error'));
+        $connection->expects($this->once())->method('close');
+
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->method('getConnection')->willReturn($connection);
+        $entityManager->expects($this->once())->method('close');
+
+        $this->assertNull((new EntityDirectUpdater($entityManager))->flushOrClose());
+    }
+
+    private function flushOrClose(
+        int $nbTransactions,
+        ?Throwable $flushException,
+        bool $isFlushed,
+        bool $isClosed
+    ): ?Throwable {
+        $remaining = $nbTransactions;
+
+        $connection = $this->createMock(Connection::class);
+        $connection
+            ->method('isTransactionActive')
+            ->willReturnCallback(
+                function () use (&$remaining): bool {
+                    return $remaining > 0;
+                }
+            );
+        $connection
+            ->expects($this->exactly($nbTransactions))
+            ->method('rollBack')
+            ->willReturnCallback(
+                function () use (&$remaining): void {
+                    $remaining--;
+                }
+            );
+        $connection->expects($this->never())->method('close');
+
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->method('getConnection')->willReturn($connection);
+        $entityManager->expects($isClosed ? $this->once() : $this->never())->method('close');
+        $flush = $entityManager->expects($isFlushed ? $this->once() : $this->never())->method('flush');
+        if ($flushException !== null) {
+            $flush->willThrowException($flushException);
+        }
+
+        return (new EntityDirectUpdater($entityManager))->flushOrClose();
     }
 
     private function expectFailure(string $message, ?int $entityId, array $fields): void

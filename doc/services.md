@@ -538,6 +538,7 @@ class MyService
 | Method | Description |
 |--------|-------------|
 | `update(EntityInterface $entity, array $fields): void` | Update the given fields (entity property names, not column names) of the entity row |
+| `flushOrClose(): ?Throwable` | After an error, prepare the direct updates: flush the pending changes, or close the entity manager if they can not be flushed. Returns the flush error, if any |
 
 **Notes:**
 - Only for emergency saves: lifecycle callbacks and Doctrine events are not triggered.
@@ -545,7 +546,7 @@ class MyService
 - Associations are not supported, only mapped fields.
 - The default entity manager is used.
 - The entity must implement [`Spipu\CoreBundle\Entity\EntityInterface`](./entities.md#entityinterface) and already exist in database, with a single identifier.
-- If a transaction is still open, the update belongs to it: roll it back before the call if it will never be committed.
+- If a transaction is still open, the update belongs to it, and is lost if it is never committed. After an error, call `flushOrClose()` first: it rolls back all the open transactions and closes the entity manager, without flushing the pending changes.
 
 **Exception:** `Spipu\CoreBundle\Exception\EntityDirectUpdaterException` — thrown if the entity has no identifier, if a field is unknown, or if no field is given.
 
