@@ -6,6 +6,7 @@ The **CoreBundle** is the foundation of the Spipu bundle suite. It provides shar
 
 - [Installation](./install.md)
 - [Services Reference](./services.md)
+- [Entity Interfaces and Traits](./entities.md)
 
 ## Features
 
@@ -22,6 +23,7 @@ The **CoreBundle** is the foundation of the Spipu bundle suite. It provides shar
 - **Slugger** — URL-safe slug generation (ASCII, lowercase)
 - **Filesystem / FinderFactory** — testable wrappers around Symfony Filesystem and Finder
 - **ConnectionQuoterFactory / ConnectionQuoterInterface** — DBAL identifier and value quoting, abstracts the deprecated `Connection::quoteIdentifier()` (DBAL 4.4+) and provides safe value quoting with type validation
+- **Entity interfaces and traits** — `EntityInterface`, `TimestampableInterface` / `TimestampableTrait`, `PositionInterface` / `PositionTrait` for Doctrine entities
 
 ## Requirements
 
