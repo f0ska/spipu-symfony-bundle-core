@@ -237,8 +237,8 @@ class SymfonyMock extends TestCase
         $request->attributes->set('_route', 'fake_route');
 
         $requestStack = $testCase->createMock(RequestStack::class);
-        $requestStack->expects($testCase->any())->method('getCurrentRequest')->willReturn($request);
-        $requestStack->expects($testCase->any())->method('getSession')->willReturn($session);
+        $requestStack->method('getCurrentRequest')->willReturn($request);
+        $requestStack->method('getSession')->willReturn($session);
 
         /** @var MockObject|RequestStack $requestStack */
         return $requestStack;
@@ -261,7 +261,6 @@ class SymfonyMock extends TestCase
     {
         $router = $testCase->createMock(RouterInterface::class);
         $router
-            ->expects($testCase->any())
             ->method('generate')
             ->willReturnCallback(
                 function (string $name, array $parameters = []) {
@@ -285,7 +284,6 @@ class SymfonyMock extends TestCase
     {
         $translator = $testCase->createMock(TranslatorInterface::class);
         $translator
-            ->expects($testCase->any())
             ->method('trans')
             ->willReturnArgument(0);
 
@@ -317,7 +315,6 @@ class SymfonyMock extends TestCase
         }
         $authorizationChecker = $testCase->createMock(AuthorizationCheckerInterface::class);
         $authorizationChecker
-            ->expects($testCase->any())
             ->method('isGranted')
             ->willReturnCallback(
                 function (mixed $attribute, mixed $subject = null) use ($grantedRoles) {
@@ -849,7 +846,6 @@ class SymfonyMock extends TestCase
         $security = $testCase->createMock(Security::class);
 
         $security
-            ->expects($testCase->any())
             ->method('getUser')
             ->willReturn($user);
 

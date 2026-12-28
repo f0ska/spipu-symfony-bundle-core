@@ -23,15 +23,15 @@ class ListFixtureTest extends TestCase
     public function testLoad(): void
     {
         $outputMock = $this->createMock(OutputInterface::class);
-        $outputMock->expects($this->any())->method('writeln')->willReturnCallback(
+        $outputMock->method('writeln')->willReturnCallback(
                 function (mixed $text, int $options = 0): void {
                     $this->outputText .= $text . ',';
                 }
         );
 
         $fixtureA = $this->createMock(FixtureInterface::class);
-        $fixtureA->expects($this->any())->method('getCode')->willReturn('test_a');
-        $fixtureA->expects($this->any())->method('getOrder')->willReturn(10);
+        $fixtureA->method('getCode')->willReturn('test_a');
+        $fixtureA->method('getOrder')->willReturn(10);
         $fixtureA->expects($this->never())->method('remove');
         $fixtureA->expects($this->once())->method('load')->willReturnCallback(
                 function (OutputInterface $output) {
@@ -40,8 +40,8 @@ class ListFixtureTest extends TestCase
         );
 
         $fixtureB = $this->createMock(FixtureInterface::class);
-        $fixtureB->expects($this->any())->method('getCode')->willReturn('test_b');
-        $fixtureB->expects($this->any())->method('getOrder')->willReturn(30);
+        $fixtureB->method('getCode')->willReturn('test_b');
+        $fixtureB->method('getOrder')->willReturn(30);
         $fixtureB->expects($this->never())->method('remove');
         $fixtureB->expects($this->once())->method('load')->willReturnCallback(
                 function (OutputInterface $output) {
@@ -50,8 +50,8 @@ class ListFixtureTest extends TestCase
         );
 
         $fixtureC = $this->createMock(FixtureInterface::class);
-        $fixtureC->expects($this->any())->method('getCode')->willReturn('test_c');
-        $fixtureC->expects($this->any())->method('getOrder')->willReturn(20);
+        $fixtureC->method('getCode')->willReturn('test_c');
+        $fixtureC->method('getOrder')->willReturn(20);
         $fixtureC->expects($this->never())->method('remove');
         $fixtureC->expects($this->once())->method('load')->willReturnCallback(
                 function (OutputInterface $output) {
@@ -78,15 +78,15 @@ class ListFixtureTest extends TestCase
     public function testRemove(): void
     {
         $outputMock = $this->createMock(OutputInterface::class);
-        $outputMock->expects($this->any())->method('writeln')->willReturnCallback(
+        $outputMock->method('writeln')->willReturnCallback(
                 function (mixed $text, int $options = 0): void {
                     $this->outputText .= $text . ',';
                 }
         );
 
         $fixtureA = $this->createMock(FixtureInterface::class);
-        $fixtureA->expects($this->any())->method('getCode')->willReturn('test_a');
-        $fixtureA->expects($this->any())->method('getOrder')->willReturn(10);
+        $fixtureA->method('getCode')->willReturn('test_a');
+        $fixtureA->method('getOrder')->willReturn(10);
         $fixtureA->expects($this->never())->method('load');
         $fixtureA->expects($this->once())->method('remove')->willReturnCallback(
                 function (OutputInterface $output) {
@@ -95,8 +95,8 @@ class ListFixtureTest extends TestCase
         );
 
         $fixtureB = $this->createMock(FixtureInterface::class);
-        $fixtureB->expects($this->any())->method('getCode')->willReturn('test_b');
-        $fixtureB->expects($this->any())->method('getOrder')->willReturn(30);
+        $fixtureB->method('getCode')->willReturn('test_b');
+        $fixtureB->method('getOrder')->willReturn(30);
         $fixtureB->expects($this->never())->method('load');
         $fixtureB->expects($this->once())->method('remove')->willReturnCallback(
                 function (OutputInterface $output) {
@@ -105,8 +105,8 @@ class ListFixtureTest extends TestCase
         );
 
         $fixtureC = $this->createMock(FixtureInterface::class);
-        $fixtureC->expects($this->any())->method('getCode')->willReturn('test_c');
-        $fixtureC->expects($this->any())->method('getOrder')->willReturn(20);
+        $fixtureC->method('getCode')->willReturn('test_c');
+        $fixtureC->method('getOrder')->willReturn(20);
         $fixtureC->expects($this->never())->method('load');
         $fixtureC->expects($this->once())->method('remove')->willReturnCallback(
                 function (OutputInterface $output) {
